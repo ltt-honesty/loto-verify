@@ -112,10 +112,3 @@ sales close, together with the drand round, the ticket count and the prize rules
 npm test              # classes, determinism, reference vector, prize rules
 npm run uniformity    # chi-square uniformity check on 200 000 draws
 ```
-
-## По-русски
-
-Здесь только код для проверки честности: алгоритм розыгрыша, хэш списка билетов,
-манифест, правила призов и проверялка. Бизнес-логика (заказы, платежи, боты, интерфейс)
-в репозиторий не входит. Быстрая проверка тиража — `node dist/verify.js --data verify-data.json`
-после `npm install && npm run build`.
