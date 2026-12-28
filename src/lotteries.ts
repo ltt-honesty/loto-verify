@@ -1,0 +1,239 @@
+/**
+ * LoToTo lottery configs — one source of truth for the server and the verifier.
+ *
+ * For each lottery: ticket price, sales close threshold (goalNano),
+ * minimum jackpot, reserve target, ticket fields, draw fields
+ * and prize categories with shares of the collected amount (shares sum to 0.80).
+ */
+
+export type LotteryId = '7x36' | '20x20' | '5x49' | '12x12';
+
+export interface TicketNumbers {
+  main: number[];
+  bonus: number;
+  extra: number[];
+}
+
+export interface WinNumbers {
+  main: number[];
+  bonus: number;
+  extra: number[];
+}
+
+export interface FieldSpec {
+  count: number;
+  max: number;
+}
+
+export interface DrawConfig {
+  mainCount: number;
+  mainMax: number;
+  bonusCount: number;
+  bonusMax: number;
+  extraCount: number;
+  extraMax: number;
+}
+
+export interface CategoryDef {
+  id: string;
+  /** Share of the collected amount. */
+  share: number;
+  /** i18n key for the category name. */
+  labelKey: string;
+  match: (t: TicketNumbers, w: WinNumbers) => boolean;
+}
+
+export interface LotteryDef {
+  id: LotteryId;
+  /** Lottery is enabled: draws are created for it and it can be selected. */
+  active: boolean;
+  nameKey: string;
+  rulesKey: string;
+  /** Ticket price for display ("1", "0.5" etc.). */
+  priceLabel: string;
+  ticketPriceNano: bigint;
+  /** Sales close when collected >= goal. */
+  goalNano: bigint;
+  jackpotMinNano: bigint;
+  reserveTargetNano: bigint;
+  /** game field value in the fairness manifest. */
+  manifestGame: string;
+  /** How many numbers the player picks in each ticket field. */
+  entry: {
+    main: FieldSpec;
+    bonus: FieldSpec | null;
+    extra: FieldSpec | null;
+  };
+  /** How many numbers the draw returns in each field. */
+  draw: DrawConfig;
+  categories: CategoryDef[];
+}
+
+const GRAM = 1_000_000_000n;
+
+function hits(picked: number[], win: number[]): number {
+  const s = new Set(win);
+  let n = 0;
+  for (const x of picked) if (s.has(x)) n++;
+  return n;
+}
+
+const CATS_7X36: CategoryDef[] = [
+  { id: 'jp', share: 0.4, labelKey: 'cat_jp', match: (t, w) => hits(t.main, w.main) === 7 && t.bonus === w.bonus },
+  { id: '7', share: 0.2, labelKey: 'cat_7', match: (t, w) => hits(t.main, w.main) === 7 && t.bonus !== w.bonus },
+  { id: '6p1', share: 0.08, labelKey: 'cat_6p1', match: (t, w) => hits(t.main, w.main) === 6 && t.bonus === w.bonus },
+  { id: '6', share: 0.05, labelKey: 'cat_6', match: (t, w) => hits(t.main, w.main) === 6 && t.bonus !== w.bonus },
+  { id: '5p1', share: 0.03, labelKey: 'cat_5p1', match: (t, w) => hits(t.main, w.main) === 5 && t.bonus === w.bonus },
+  { id: '5', share: 0.02, labelKey: 'cat_5', match: (t, w) => hits(t.main, w.main) === 5 && t.bonus !== w.bonus },
+  { id: '4p1', share: 0.008, labelKey: 'cat_4p1', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus === w.bonus },
+  { id: '4', share: 0.007, labelKey: 'cat_4', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus !== w.bonus },
+  { id: '3p1', share: 0.005, labelKey: 'cat_3p1', match: (t, w) => hits(t.main, w.main) === 3 && t.bonus === w.bonus },
+];
+
+const CATS_20X20: CategoryDef[] = [
+  { id: 'jp', share: 0.4, labelKey: 'cat_20x20_jp', match: (t, w) => hits(t.main, w.main) === 4 && hits(t.extra, w.extra) === 4 },
+  { id: '3x4', share: 0.2, labelKey: 'cat_20x20_3x4', match: (t, w) => {
+    const a = hits(t.main, w.main);
+    const e = hits(t.extra, w.extra);
+    return (a === 3 && e === 4) || (a === 4 && e === 3);
+  } },
+  { id: '3x3', share: 0.1, labelKey: 'cat_20x20_3x3', match: (t, w) => hits(t.main, w.main) === 3 && hits(t.extra, w.extra) === 3 },
+  { id: '3x2', share: 0.05, labelKey: 'cat_20x20_3x2', match: (t, w) => {
+    const a = hits(t.main, w.main);
+    const e = hits(t.extra, w.extra);
+    return (a === 3 && e === 2) || (a === 2 && e === 3);
+  } },
+  { id: '2x2', share: 0.03, labelKey: 'cat_20x20_2x2', match: (t, w) => hits(t.main, w.main) === 2 && hits(t.extra, w.extra) === 2 },
+  { id: '2x1', share: 0.02, labelKey: 'cat_20x20_2x1', match: (t, w) => {
+    const a = hits(t.main, w.main);
+    const e = hits(t.extra, w.extra);
+    return (a === 2 && e === 1) || (a === 1 && e === 2);
+  } },
+];
+
+const CATS_5X49: CategoryDef[] = [
+  { id: 'jp', share: 0.4, labelKey: 'cat_5x49_jp', match: (t, w) => hits(t.main, w.main) === 5 && t.bonus === w.bonus },
+  { id: '5', share: 0.2, labelKey: 'cat_5x49_5', match: (t, w) => hits(t.main, w.main) === 5 && t.bonus !== w.bonus },
+  { id: '4p1', share: 0.1, labelKey: 'cat_5x49_4p1', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus === w.bonus },
+  { id: '4', share: 0.05, labelKey: 'cat_5x49_4', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus !== w.bonus },
+  { id: '3p1', share: 0.04, labelKey: 'cat_5x49_3p1', match: (t, w) => hits(t.main, w.main) === 3 && t.bonus === w.bonus },
+  { id: '3', share: 0.01, labelKey: 'cat_5x49_3', match: (t, w) => hits(t.main, w.main) === 3 && t.bonus !== w.bonus },
+];
+
+const CATS_12X24: CategoryDef[] = [
+  { id: 'jp', share: 0.4, labelKey: 'cat_12x24_jp', match: (t, w) => {
+    const c = hits(t.main, w.main);
+    return c === 12 || c === 0;
+  } },
+  { id: '11', share: 0.2, labelKey: 'cat_12x24_11', match: (t, w) => hits(t.main, w.main) === 11 },
+  { id: '10', share: 0.1, labelKey: 'cat_12x24_10', match: (t, w) => hits(t.main, w.main) === 10 },
+  { id: '9', share: 0.07, labelKey: 'cat_12x24_9', match: (t, w) => hits(t.main, w.main) === 9 },
+  { id: '8', share: 0.03, labelKey: 'cat_12x24_8', match: (t, w) => hits(t.main, w.main) === 8 },
+];
+
+export const LOTTERIES: LotteryDef[] = [
+  {
+    id: '7x36',
+    active: true,
+    nameKey: 'lottery_7x36_name',
+    rulesKey: 'loto_7x36_rules',
+    priceLabel: '1',
+    ticketPriceNano: 1n * GRAM,
+    goalNano: 1000n * GRAM,
+    jackpotMinNano: 10_000n * GRAM,
+    reserveTargetNano: 10_000n * GRAM,
+    manifestGame: '7x36+1x4',
+    entry: { main: { count: 7, max: 36 }, bonus: { count: 1, max: 4 }, extra: null },
+    draw: { mainCount: 7, mainMax: 36, bonusCount: 1, bonusMax: 4, extraCount: 0, extraMax: 0 },
+    categories: CATS_7X36,
+  },
+  {
+    id: '20x20',
+    active: true,
+    nameKey: 'lottery_20x20_name',
+    rulesKey: 'loto_20x20_rules',
+    priceLabel: '1',
+    ticketPriceNano: 1n * GRAM,
+    goalNano: 1000n * GRAM,
+    jackpotMinNano: 5_000n * GRAM,
+    reserveTargetNano: 5_000n * GRAM,
+    manifestGame: '4x20',
+    entry: { main: { count: 4, max: 20 }, bonus: null, extra: { count: 4, max: 20 } },
+    draw: { mainCount: 4, mainMax: 20, bonusCount: 0, bonusMax: 0, extraCount: 4, extraMax: 20 },
+    categories: CATS_20X20,
+  },
+  {
+    id: '5x49',
+    active: true,
+    nameKey: 'lottery_5x49_name',
+    rulesKey: 'loto_5x49_rules',
+    priceLabel: '0.5',
+    ticketPriceNano: 500_000_000n,
+    goalNano: 1000n * GRAM,
+    jackpotMinNano: 5_000n * GRAM,
+    reserveTargetNano: 5_000n * GRAM,
+    manifestGame: '5x49+1x2',
+    entry: { main: { count: 5, max: 49 }, bonus: { count: 1, max: 2 }, extra: null },
+    draw: { mainCount: 5, mainMax: 49, bonusCount: 1, bonusMax: 2, extraCount: 0, extraMax: 0 },
+    categories: CATS_5X49,
+  },
+  {
+    id: '12x12',
+    active: true,
+    nameKey: 'lottery_12x12_name',
+    rulesKey: 'loto_12x12_rules',
+    priceLabel: '0.25',
+    ticketPriceNano: 250_000_000n,
+    goalNano: 1250n * GRAM, // 5000 tickets at 0.25 Gram
+    jackpotMinNano: 1_000n * GRAM,
+    reserveTargetNano: 1_000n * GRAM,
+    manifestGame: '12x24',
+    entry: { main: { count: 12, max: 24 }, bonus: null, extra: null },
+    draw: { mainCount: 12, mainMax: 24, bonusCount: 0, bonusMax: 0, extraCount: 0, extraMax: 0 },
+    categories: CATS_12X24,
+  },
+];
+
+export const ACTIVE_LOTTERIES = LOTTERIES.filter((l) => l.active);
+
+/** Legacy draws.game values -> lottery id. */
+export function normalizeLotteryId(game: string | null | undefined): LotteryId {
+  switch (game) {
+    case '7x36+1x4':
+    case '7x36':
+      return '7x36';
+    case '4x20':
+    case '20x20':
+      return '20x20';
+    case '5x49+1x2':
+    case '5x49':
+      return '5x49';
+    case '12x24':
+    case '12x12':
+      return '12x12';
+    default:
+      return '7x36';
+  }
+}
+
+export function findLottery(id: string | null | undefined): LotteryDef | null {
+  return LOTTERIES.find((l) => l.id === id) ?? null;
+}
+
+/** Lottery config by id or by draws.game value; throws for an unknown lottery. */
+export function getLottery(id: string | null | undefined): LotteryDef {
+  const norm = normalizeLotteryId(id);
+  const lot = findLottery(id) ?? findLottery(norm);
+  if (!lot) throw Object.assign(new Error(`Unknown lottery: ${id}`), { statusCode: 400 });
+  return lot;
+}
+
+/** Jackpot share of the collected amount (category jp). */
+export function jackpotShare(lot: LotteryDef): number {
+  return lot.categories.find((c) => c.id === 'jp')?.share ?? 0.4;
+}
+
+/** Sum of all category shares (the prize fund). */
+export function prizeFundShare(lot: LotteryDef): number {
+  return lot.categories.reduce((sum, c) => sum + c.share, 0);
+}

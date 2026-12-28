@@ -1,0 +1,27 @@
+{
+  "name": "loto-verify",
+  "version": "1.0.0",
+  "description": "LoToTo lottery fairness verification: draw algorithm, ticket list hash, draw manifest and prize rules",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./cli": "./dist/cli.js",
+    "./verify": "./dist/verify.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/test/draw.test.js dist/test/prizes.test.js",
+    "uniformity": "npm run build && node dist/test/uniformity.js",
+    "cli": "npm run build && node dist/cli.js",
+    "verify": "npm run build && node dist/verify.js"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.7.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
+}
