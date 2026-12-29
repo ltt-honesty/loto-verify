@@ -223,10 +223,17 @@ function verifyManifest(manifestFile: string, ticketsFile?: string): void {
     );
     check(topup.toString() === result.reserve.topup_nano, 'Reserve top-up matches', `${topup} nano`);
     check(reserveAfter.toString() === result.reserve.balance_nano, 'Reserve balance matches', `${reserveAfter} nano`);
+    if (result.min_topup_nano !== undefined) {
+      check(
+        alloc.minTopupNano.toString() === result.min_topup_nano,
+        'Minimum-win top-up from the jackpot matches',
+        `${alloc.minTopupNano} nano`,
+      );
+    }
 
-    console.log(`  Paid: ${alloc.totalPaidNano} nano, rollover: ${alloc.totalRolloverNano} nano, winners: ${alloc.winners.size}`);
+    console.log(`  Paid: ${alloc.totalPaidNano} nano, rollover: ${alloc.totalRolloverNano} nano, min top-up: ${alloc.minTopupNano} nano, winners: ${alloc.winners.size}`);
     for (const r of alloc.results) {
-      console.log(`  ${r.category}: pool ${r.poolNano}, winners ${r.winnersCount}, each ${r.perWinnerNano}, rollover ${r.rolloverNano}`);
+      console.log(`  ${r.category}: pool ${r.poolNano}, winners ${r.winnersCount}, each ${r.perWinnerNano}, topup ${r.topupNano}, rollover ${r.rolloverNano}`);
     }
   } else if (tickets) {
     console.log('· Manifest has no result.reserve section — skipping the prize checks');

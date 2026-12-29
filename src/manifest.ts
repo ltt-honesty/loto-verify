@@ -29,7 +29,7 @@ export interface DrawManifest {
     expected_time: string;   // ISO
   };
   algorithm: string;         // 'sha256-seed-counter-v1'
-  prize_rules: { service_share: number; reserve_share: number; shares: Record<string, number> };
+  prize_rules: { service_share: number; reserve_share: number; shares: Record<string, number>; min_payout_nano: string };
   fallback: string;          // fallback round rule
   jackpot_carry_in_nano: string;
   jackpot_min_nano: string;  // minimum guaranteed jackpot (reserve target)
@@ -42,6 +42,7 @@ export interface DrawManifest {
     winning_bonus: number;
     winning_extra?: number[];
     published_at: string;
+    min_topup_nano?: string; // minimum wins: amount added from the jackpot pool up to the ticket price
     reserve?: {
       in_nano: string;           // sent to the reserve (10% of sales, up to the target)
       to_jackpot_nano: string;   // reserve share added to the jackpot pool (reserve full)
@@ -106,6 +107,7 @@ export function buildManifest(params: {
       service_share: params.serviceShare,
       reserve_share: params.reserveShare,
       shares: params.prizeShares,
+      min_payout_nano: params.ticketPriceNano.toString(),
     },
     fallback: FALLBACK_RULE,
     jackpot_carry_in_nano: params.jackpotCarryInNano.toString(),

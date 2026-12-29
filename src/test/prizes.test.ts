@@ -40,15 +40,37 @@ test('equal split, payouts are multiples of 0.01 Gram, remainder rolls over', ()
   const collected = 100_000_000_000n; // 100 Gram of sales
   const alloc = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected);
   const cat5 = alloc.results.find((r) => r.category === '5')!;
+  const jp = alloc.results.find((r) => r.category === 'jp')!;
   const pool = (collected * 20_000n) / 1_000_000n; // 2% = 2 Gram = 2_000_000_000 nano
-  assert.equal(cat5.poolNano, pool);
   assert.equal(cat5.winnersCount, 3);
-  // before rounding: 666_666_666.66… -> payout is a multiple of 0.01 Gram = 0.66 Gram
-  assert.equal(cat5.perWinnerNano, 660_000_000n);
-  assert.equal(cat5.rolloverNano, pool - 660_000_000n * 3n); // rounding dust -> rollover
+  // before rounding: 666_666_666.66… -> payout is a multiple of 0.01 Gram = 0.66 Gram < 1 Gram ticket price
+  // top up from the jackpot to 1 Gram: 0.34 Gram per ticket, 1.02 Gram total
+  const topupPer = 1_000_000_000n - 660_000_000n;
+  assert.equal(cat5.topupNano, topupPer * 3n);
+  assert.equal(cat5.perWinnerNano, 1_000_000_000n);
+  assert.equal(cat5.poolNano, pool + topupPer * 3n);
+  assert.equal(cat5.rolloverNano, 20_000_000n); // rounding dust -> rollover
+  assert.equal(alloc.minTopupNano, topupPer * 3n);
+  // the jackpot is not won: its pool is reduced by the top-up
+  assert.equal(jp.poolNano, (collected * 400_000n) / 1_000_000n - topupPer * 3n);
   assert.equal(alloc.winners.size, 3);
-  // audit: allocated before rounding is 1_999_999_998 nano
-  assert.equal(alloc.totalAllocatedNano, 666_666_666n * 3n);
+  // audit: allocated before rounding is 3_019_999_998 nano
+  assert.equal(alloc.totalAllocatedNano, (666_666_666n + topupPer) * 3n);
+});
+
+test('minimum-win top-up is capped by the jackpot pool', () => {
+  const tickets = [{ main: [1, 2, 3, 4, 5, 6, 7], bonus: 1 }]; // '7', 1 Gram of sales
+  const collected = 1_000_000_000n;
+  const alloc = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected);
+  const cat7 = alloc.results.find((r) => r.category === '7')!;
+  const jp = alloc.results.find((r) => r.category === 'jp')!;
+  // category pool 20% = 0.2 Gram, 0.8 Gram short of the ticket price,
+  // but the jackpot pool holds only 40% = 0.4 Gram
+  assert.equal(cat7.topupNano, 400_000_000n);
+  assert.equal(cat7.perWinnerNano, 600_000_000n);
+  assert.equal(jp.poolNano, 0n);
+  assert.equal(alloc.minTopupNano, 400_000_000n);
+  assert.equal(alloc.totalPaidNano, 600_000_000n);
 });
 
 test('categories without winners roll over in full', () => {

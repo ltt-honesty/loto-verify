@@ -8,6 +8,9 @@
  *    the remainder goes to rollover — deterministically);
  *  - categories without winners roll over in full (to the next jackpot);
  *  - one ticket — one prize (the highest category);
+ *  - the minimum win equals the ticket price: if a category share per ticket is
+ *    below the ticket price, the difference is topped up from the jackpot pool
+ *    of the current draw;
  *  - 10% of sales go to the reserve until the reserve reaches its target. When the
  *    reserve is full, this 10% goes straight to the jackpot pool of the current draw.
  *
@@ -64,9 +67,10 @@ export function matchCategory(
 
 export interface CategoryResult {
   category: string;
-  poolNano: bigint;       // category share of sales (+ carry-in for the jackpot)
+  poolNano: bigint;       // category share of sales (+ carry-in for the jackpot, + minimum-win top-up)
   winnersCount: number;
   perWinnerNano: bigint;  // 0 if there are no winners
+  topupNano: bigint;      // added from the jackpot pool up to the minimum win (ticket price)
   rolloverNano: bigint;   // unclaimed amount / rounding dust -> next jackpot
 }
 
@@ -82,6 +86,8 @@ export interface PrizeAllocation {
   reserveInNano: bigint;
   /** Reserve share added to the jackpot pool when the reserve is already full. */
   reserveToJackpotNano: bigint;
+  /** Top-up of minimum winnings (up to the ticket price) taken from the jackpot pool. */
+  minTopupNano: bigint;
 }
 
 function countHits(picked: number[], win: number[]): number {
@@ -145,7 +151,78 @@ export function allocatePrizesFor(
     byCategory.set(m.category, arr);
   });
 
-  // 2. Pools and split
+  // 2. Pools and split. The jackpot gets its share of sales, carry-in and the
+  //    reserve share (if the reserve is full). Minimum winnings are topped up
+  //    from the jackpot pool: a winning ticket never pays less than the ticket price.
+  const minPayoutNano = lot.ticketPriceNano;
+  const jpCat = lot.categories.find((c) => c.id === 'jp');
+  let jackpotPool = 0n;
+  if (jpCat) {
+    const jpShareMilli = BigInt(Math.round(jpCat.share * 1_000_000));
+    jackpotPool = (collectedNano * jpShareMilli) / 1_000_000n + jackpotCarryInNano + reserveToJackpotNano;
+  }
+
+  interface CatCalc {
+    idxs: number[];
+    pool: bigint;
+    perWinnerRaw: bigint;
+    perWinner: bigint;
+    topup: bigint;
+  }
+  const calc = new Map<string, CatCalc>();
+  let minTopup = 0n;
+
+  // Non-jackpot categories first: top up minimum winnings from the jackpot pool.
+  // If the jackpot pool is not enough, the top-up is shared equally and rounded
+  // down to 0.01 Gram per winner — deterministically.
+  for (const cat of lot.categories) {
+    if (cat.id === 'jp') continue;
+    const shareMilli = BigInt(Math.round(cat.share * 1_000_000));
+    const pool = (collectedNano * shareMilli) / 1_000_000n;
+    const idxs = byCategory.get(cat.id) ?? [];
+    let perWinnerRaw = 0n;
+    let perWinner = 0n;
+    let topup = 0n;
+    if (idxs.length > 0) {
+      const count = BigInt(idxs.length);
+      perWinnerRaw = pool / count;                                        // before rounding (for audit)
+      perWinner = (perWinnerRaw / PAYOUT_ROUND_NANO) * PAYOUT_ROUND_NANO; // payout is a multiple of 0.01 Gram
+      if (perWinner < minPayoutNano && jackpotPool > 0n) {
+        const needPer = minPayoutNano - perWinner;
+        const needTotal = needPer * count;
+        let addPer: bigint;
+        if (needTotal <= jackpotPool) {
+          addPer = needPer;
+        } else {
+          addPer = ((jackpotPool / count) / PAYOUT_ROUND_NANO) * PAYOUT_ROUND_NANO;
+          if (addPer > needPer) addPer = needPer;
+        }
+        if (addPer > 0n) {
+          topup = addPer * count;
+          jackpotPool -= topup;
+          perWinner += addPer;
+          perWinnerRaw += addPer;
+          minTopup += topup;
+        }
+      }
+    }
+    calc.set(cat.id, { idxs, pool, perWinnerRaw, perWinner, topup });
+  }
+
+  // The jackpot itself is split from the remaining jackpot pool.
+  if (jpCat) {
+    const idxs = byCategory.get('jp') ?? [];
+    let perWinnerRaw = 0n;
+    let perWinner = 0n;
+    if (idxs.length > 0) {
+      const count = BigInt(idxs.length);
+      perWinnerRaw = jackpotPool / count;
+      perWinner = (perWinnerRaw / PAYOUT_ROUND_NANO) * PAYOUT_ROUND_NANO;
+    }
+    calc.set('jp', { idxs, pool: jackpotPool, perWinnerRaw, perWinner, topup: 0n });
+  }
+
+  // 3. Category results
   const winners: PrizeAllocation['winners'] = new Map();
   const results: CategoryResult[] = [];
   let totalPaid = 0n;
@@ -153,30 +230,27 @@ export function allocatePrizesFor(
   let totalRollover = 0n;
 
   for (const cat of lot.categories) {
-    // pool = round(collected * share); the jackpot also gets carry-in
-    // and the reserve share if the reserve is already full
-    const shareMilli = BigInt(Math.round(cat.share * 1_000_000));
-    let pool = (collectedNano * shareMilli) / 1_000_000n;
-    if (cat.id === 'jp') pool += jackpotCarryInNano + reserveToJackpotNano;
-
-    const idxs = byCategory.get(cat.id) ?? [];
-    let perWinner = 0n;
-    let rollover = pool;
-
-    if (idxs.length > 0) {
-      const perWinnerRaw = pool / BigInt(idxs.length);                    // before rounding (for audit)
-      perWinner = (perWinnerRaw / PAYOUT_ROUND_NANO) * PAYOUT_ROUND_NANO; // payout is a multiple of 0.01 Gram
-      totalAllocated += perWinnerRaw * BigInt(idxs.length);
-      const paid = perWinner * BigInt(idxs.length);
-      rollover = pool - paid;                        // unclaimed amount + rounding dust -> rollover
-      for (const idx of idxs) {
+    const c = calc.get(cat.id)!;
+    const poolTotal = c.pool + c.topup;
+    const paid = c.perWinner * BigInt(c.idxs.length);
+    const rollover = poolTotal - paid; // unclaimed amount + rounding dust -> rollover
+    if (c.idxs.length > 0) {
+      totalAllocated += c.perWinnerRaw * BigInt(c.idxs.length);
+      for (const idx of c.idxs) {
         const m = ticketMatch.get(idx)!;
-        winners.set(idx, { category: cat.id, amountNano: perWinner, matchCount: m.matchCount, bonusHit: m.bonusHit });
+        winners.set(idx, { category: cat.id, amountNano: c.perWinner, matchCount: m.matchCount, bonusHit: m.bonusHit });
       }
-      totalPaid += paid;
     }
+    totalPaid += paid;
     totalRollover += rollover;
-    results.push({ category: cat.id, poolNano: pool, winnersCount: idxs.length, perWinnerNano: perWinner, rolloverNano: rollover });
+    results.push({
+      category: cat.id,
+      poolNano: poolTotal,
+      winnersCount: c.idxs.length,
+      perWinnerNano: c.perWinner,
+      topupNano: c.topup,
+      rolloverNano: rollover,
+    });
   }
 
   // Remainder of the prize fund (if category shares sum to less than their total) also rolls over.
@@ -185,7 +259,8 @@ export function allocatePrizesFor(
   let poolsFromCollected = 0n;
   for (const r of results) {
     poolsFromCollected +=
-      r.poolNano - (r.category === 'jp' ? jackpotCarryInNano + reserveToJackpotNano : 0n);
+      r.poolNano - r.topupNano -
+      (r.category === 'jp' ? jackpotCarryInNano + reserveToJackpotNano - minTopup : 0n);
   }
   totalRollover += prizeFund - poolsFromCollected;
 
@@ -197,6 +272,7 @@ export function allocatePrizesFor(
     totalRolloverNano: totalRollover,
     reserveInNano,
     reserveToJackpotNano,
+    minTopupNano: minTopup,
   };
 }
 
