@@ -24,6 +24,7 @@ export {
   prizeFundShare,
   jackpotShare,
 } from './lotteries.js';
+export { validateTicketNumbers } from './lotteries.js';
 export type { LotteryDef, LotteryId, CategoryDef, TicketNumbers, WinNumbers, FieldSpec } from './lotteries.js';
 
 export {
@@ -50,6 +51,18 @@ export {
   buildManifest,
 } from './manifest.js';
 export type { DrawManifest, TicketRow } from './manifest.js';
+export { canonicalTicketLine, TICKET_LINE_RE } from './ticketList.js';
+
+export {
+  DRAND_NETWORKS,
+  DRAND_MIRRORS,
+  drandRoundUrl,
+  drandRoundMessage,
+  drandRandomness,
+  verifyDrandSignature,
+  fetchDrandRound,
+} from './drandRound.js';
+export type { DrandNetwork, VerifiedDrandRound } from './drandRound.js';
 
 export { fetchBeacon, roundTime, pickFutureRound, DEFAULT_DRAW_DELAY_SECONDS } from './drand.js';
 export type { DrandBeacon } from './drand.js';

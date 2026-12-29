@@ -13,11 +13,13 @@ repository holds the verification code only.
 |---|---|
 | `src/draw.ts` | Winning numbers come from the public drand randomness, using the `sha256-seed-counter-v1` algorithm |
 | `src/drand.ts` | Which drand round is chosen and how the randomness is fetched |
-| `src/manifest.ts` | Canonical ticket list format, its SHA256 hash, draw manifest structure |
+| `src/drandRound.ts` | Real BLS12-381 check of the drand round signature (quicknet public key) and the round URL |
+| `src/manifest.ts` | Draw manifest structure |
+| `src/ticketList.ts` | Canonical ticket list format (`publicId:main[:extra]:bonus`) and its SHA256 hash |
 | `src/lotteries.ts` | Fields, ticket prices and prize categories of all 4 lotteries |
 | `src/prizes.ts` | Prize calculation: 10% fee, 10% reserve, 80% prize fund, equal split, rollover, jackpot |
 | `src/cli.ts` | Draw numbers from any drand round or seed |
-| `src/verify.ts` | Full check of a finished draw from API data or from a manifest + ticket list |
+| `src/verify.ts` | Full check of a finished draw: BLS signature, seed, winning numbers, ticket list hash, ticket validity, prizes |
 | `src/test/*` | Tests: determinism, ranges, reference vector, chi-square uniformity, prize rules |
 | `examples/` | Real draw data from the live API for a quick check |
 
@@ -27,7 +29,8 @@ repository holds the verification code only.
    every 3 seconds) and publishes the manifest with the SHA256 hash of the ticket list.
    The round value does not exist yet at that moment.
 2. 3 minutes later the drand network publishes the round. The randomness is 32 bytes.
-   For `quicknet`, `randomness = SHA256(signature)`.
+   For `quicknet`, `randomness = SHA256(signature)`. The verifier also checks the BLS
+   signature of the round against the League of Entropy public key.
 3. Winning numbers are computed from the randomness with `sha256-seed-counter-v1`.
    The formula is in the comment of `src/draw.ts` and is easy to reimplement in any language.
 4. Prizes are computed from the sales and the winning numbers by the fixed rules in `src/prizes.ts`.

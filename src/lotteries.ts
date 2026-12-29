@@ -237,3 +237,39 @@ export function jackpotShare(lot: LotteryDef): number {
 export function prizeFundShare(lot: LotteryDef): number {
   return lot.categories.reduce((sum, c) => sum + c.share, 0);
 }
+
+function checkFieldNumbers(nums: unknown, spec: FieldSpec, label: string): string | null {
+  if (!Array.isArray(nums) || nums.length !== spec.count) return `${label}: expected ${spec.count} numbers`;
+  if (new Set(nums).size !== spec.count) return `${label}: numbers repeat`;
+  for (const n of nums) {
+    if (!Number.isInteger(n) || n < 1 || n > spec.max) return `${label}: number out of range 1..${spec.max}`;
+  }
+  return null;
+}
+
+/**
+ * Checks ticket numbers against the lottery rules: count, uniqueness and range
+ * for each field. The draw functions use Set-based matching, so an invalid
+ * ticket (repeated or out-of-range numbers) could otherwise count as a winner.
+ * Returns an error message, or null when the ticket is valid.
+ */
+export function validateTicketNumbers(lotteryId: LotteryId | string, ticket: TicketNumbers): string | null {
+  const lot = getLottery(lotteryId);
+  const mainErr = checkFieldNumbers(ticket.main, lot.entry.main, 'main field');
+  if (mainErr) return mainErr;
+  if (lot.entry.bonus) {
+    const b = ticket.bonus;
+    if (!Number.isInteger(b) || b < 1 || b > lot.entry.bonus.max) {
+      return `bonus: number out of range 1..${lot.entry.bonus.max}`;
+    }
+  } else if (ticket.bonus !== 0) {
+    return 'bonus: this lottery has no bonus field';
+  }
+  if (lot.entry.extra) {
+    const extraErr = checkFieldNumbers(ticket.extra ?? [], lot.entry.extra, 'second field');
+    if (extraErr) return extraErr;
+  } else if (Array.isArray(ticket.extra) && ticket.extra.length > 0) {
+    return 'second field: this lottery has no second field';
+  }
+  return null;
+}

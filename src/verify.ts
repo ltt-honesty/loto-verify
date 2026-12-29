@@ -15,8 +15,10 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { ALGORITHM_ID, generateDrawLottery, normalizeSeed } from './draw.js';
 import { allocatePrizesFor, matchCategoryFor } from './prizes.js';
-import { getLottery, type LotteryId } from './lotteries.js';
-import { canonicalTicketList, type DrawManifest, type TicketRow } from './manifest.js';
+import { getLottery, validateTicketNumbers, type LotteryId } from './lotteries.js';
+import { canonicalTicketList, ticketListHash, type DrawManifest, type TicketRow } from './manifest.js';
+import { TICKET_LINE_RE } from './ticketList.js';
+import { drandRandomness, verifyDrandSignature } from './drandRound.js';
 
 let failed = 0;
 
@@ -37,6 +39,10 @@ function parseArgs(argv: string[]): Record<string, string> {
   return args;
 }
 
+function lotteryIdOf(game: string): string {
+  return getLottery(game as LotteryId | string).id;
+}
+
 function sameNumbers(a: number[], b: number[]): boolean {
   const sa = [...a].sort((x, y) => x - y);
   const sb = [...b].sort((x, y) => x - y);
@@ -45,9 +51,12 @@ function sameNumbers(a: number[], b: number[]): boolean {
 
 /** Parses the canonical ticket list text into ticket rows. */
 export function parseTicketList(text: string): TicketRow[] {
-  const lines = text.split('\n').filter((l) => l.trim().length > 0);
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => TICKET_LINE_RE.test(l));
   return lines.map((line, idx) => {
-    const parts = line.trim().split(':');
+    const parts = line.split(':');
     if (parts.length !== 3 && parts.length !== 4) throw new Error(`Bad ticket line: ${line}`);
     const publicId = parts[0];
     const nums = (s: string) => s.split(',').map((x) => Number(x));
@@ -65,10 +74,27 @@ function verifyData(file: string): void {
     winMain: number[];
     winBonus: number;
     winExtra?: number[];
-    tickets?: { publicId: string; main: number[]; bonus: number; extra?: number[] }[];
+    ticketsSha256?: string;
+    drandChain?: string;
+    drandRound?: number;
+    signature?: string;
+    tickets?: { seqNo?: number; publicId: string; main: number[]; bonus: number; extra?: number[] }[];
   };
   const lot = getLottery(data.game);
   console.log(`Lottery: ${lot.id} (${lot.manifestGame})`);
+
+  if (data.signature && data.drandRound) {
+    check(
+      verifyDrandSignature(data.drandRound, data.signature, data.drandChain ?? 'quicknet'),
+      `drand BLS signature of round ${data.drandRound} is valid`,
+    );
+    check(
+      drandRandomness(data.signature) === (data.seed ?? '').toLowerCase(),
+      'Seed = SHA256(drand signature) (quicknet spec)',
+    );
+  } else {
+    console.log('· No drand signature in the file — skipping the BLS check');
+  }
 
   let seed = '';
   try {
@@ -90,8 +116,27 @@ function verifyData(file: string): void {
   );
 
   if (data.tickets && data.tickets.length > 0) {
+    const rows: TicketRow[] = data.tickets.map((t, i) => ({
+      seqNo: t.seqNo ?? i + 1,
+      publicId: t.publicId,
+      main: t.main,
+      bonus: t.bonus,
+      extra: t.extra ?? [],
+    }));
+    if (data.ticketsSha256) {
+      const hash = ticketListHash(rows);
+      check(hash === data.ticketsSha256, 'Ticket list hash matches tickets_sha256', hash);
+    }
+    const bad: string[] = [];
+    for (const t of rows) {
+      const err = validateTicketNumbers(lot.id, { main: t.main, bonus: t.bonus, extra: t.extra ?? [] });
+      if (err) bad.push(`${t.publicId}: ${err}`);
+    }
+    check(bad.length === 0, 'All ticket numbers are valid for this lottery', bad.slice(0, 5).join('; '));
+
     const counts = new Map<string, number>();
-    for (const t of data.tickets) {
+    for (const t of rows) {
+      if (validateTicketNumbers(lot.id, { main: t.main, bonus: t.bonus, extra: t.extra ?? [] })) continue;
       const m = matchCategoryFor(lot.id, { main: t.main, bonus: t.bonus, extra: t.extra ?? [] }, computed);
       if (m) counts.set(m.category, (counts.get(m.category) ?? 0) + 1);
     }
@@ -128,6 +173,18 @@ function verifyManifest(manifestFile: string, ticketsFile?: string): void {
   if (manifest.drand.network === 'quicknet') {
     const fromSignature = bytesToHex(sha256(hexToBytes(result.signature)));
     check(fromSignature === randomness, 'Randomness = SHA256(signature) (quicknet spec)', randomness);
+    check(
+      verifyDrandSignature(manifest.drand.round, result.signature, manifest.drand.network),
+      `drand BLS signature of round ${manifest.drand.round} is valid`,
+    );
+  }
+  if (tickets) {
+    const bad: string[] = [];
+    for (const t of tickets) {
+      const err = validateTicketNumbers(lotteryIdOf(manifest.game), { main: t.main, bonus: t.bonus, extra: t.extra ?? [] });
+      if (err) bad.push(`${t.publicId}: ${err}`);
+    }
+    check(bad.length === 0, 'All ticket numbers are valid for this lottery', bad.slice(0, 5).join('; '));
   }
 
   // 3. Winning numbers from randomness
