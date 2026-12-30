@@ -4,7 +4,7 @@
  * The canonical list is a text format, one line per ticket, strictly by seq_no:
  *   <publicId>:<m1>,<m2>,...,<m7>:<bonus>
  *   with a second field (4 of 20): <publicId>:<main>:<extra>:<bonus>
- *   261126-1800-7x36-1:3,11,14,22,29,31,36:2
+ *   261126-1800-4x20-1:3,11,14,22:2,5,9,18:0
  * Lines are joined with '\n', no trailing newline, UTF-8 encoding.
  * The list hash = SHA256(canonical text) in hex — published when sales close.
  */
@@ -16,7 +16,7 @@ export type { TicketRow };
 
 export interface DrawManifest {
   draw_id: string;           // draw code, e.g. '261126-1800'
-  game: string;              // '7x36+1x4'
+  game: string;              // '4x20+4x20'
   ticket_price_nano: string; // bigint as string — JSON cannot hold 64-bit integers
   sales_close_at: string;    // ISO
   draw_delay_seconds: number; // pause between sales close and the drand round (sec)
@@ -68,7 +68,7 @@ export const FALLBACK_RULE =
 
 export function buildManifest(params: {
   code: string;
-  /** Manifest game string; 7 of 36 +1 by default. */
+  /** Manifest game string; 4x20 by default. */
   game?: string;
   ticketPriceNano: bigint;
   salesCloseAt: Date;
@@ -90,7 +90,7 @@ export function buildManifest(params: {
   if (!chain) throw new Error(`Unknown drand network: ${params.drandChain}`);
   return {
     draw_id: params.code,
-    game: params.game ?? '7x36+1x4',
+    game: params.game ?? '4x20+4x20',
     ticket_price_nano: params.ticketPriceNano.toString(),
     sales_close_at: params.salesCloseAt.toISOString(),
     draw_delay_seconds: params.drawDelaySeconds ?? 180,

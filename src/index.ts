@@ -31,17 +31,11 @@ export {
   SERVICE_SHARE,
   RESERVE_SHARE,
   PRIZE_FUND_SHARE,
-  JACKPOT_MIN_NANO,
-  RESERVE_TARGET_NANO,
   PAYOUT_ROUND_NANO,
-  PRIZE_SHARES,
-  CATEGORIES,
-  matchCategory,
   matchCategoryFor,
-  allocatePrizes,
   allocatePrizesFor,
 } from './prizes.js';
-export type { PrizeAllocation, CategoryResult, TicketLike, LegacyCategory } from './prizes.js';
+export type { PrizeAllocation, CategoryResult } from './prizes.js';
 
 export {
   DRAND_CHAINS,

@@ -29,41 +29,11 @@ import {
 export const SERVICE_SHARE = 0.10;
 /** Share of sales sent to the reserve fund. */
 export const RESERVE_SHARE = 0.10;
-/** Minimum guaranteed jackpot and reserve target (7 of 36 +1). */
-export const JACKPOT_MIN_NANO = 10_000n * 1_000_000_000n;
-export const RESERVE_TARGET_NANO = JACKPOT_MIN_NANO;
 /** Sum of all category shares of sales (the prize fund). */
 export const PRIZE_FUND_SHARE = 0.80;
 
 /** Minimum payout is 0.01 Gram; everything smaller goes to the jackpot. */
 export const PAYOUT_ROUND_NANO = 10_000_000n;
-
-// ---- 7 of 36 +1 (kept for backward compatibility) ----
-
-const LOTO_7X36 = getLottery('7x36');
-export const CATEGORIES = LOTO_7X36.categories.map((c) => c.id);
-export type LegacyCategory = 'jp' | '7' | '6p1' | '6' | '5p1' | '5' | '4p1' | '4' | '3p1';
-export const PRIZE_SHARES = Object.fromEntries(
-  LOTO_7X36.categories.map((c) => [c.id, c.share]),
-) as Record<LegacyCategory, number>;
-
-export interface TicketLike {
-  main: number[]; // 7 numbers
-  bonus: number;  // 1..4
-}
-
-/** Winning category of a 7 of 36 +1 ticket, or null. */
-export function matchCategory(
-  ticket: TicketLike,
-  winMain: number[],
-  winBonus: number,
-): { category: LegacyCategory; matchCount: number; bonusHit: boolean } | null {
-  return matchCategoryFor('7x36', { main: ticket.main, bonus: ticket.bonus, extra: [] }, {
-    main: winMain,
-    bonus: winBonus,
-    extra: [],
-  }) as { category: LegacyCategory; matchCount: number; bonusHit: boolean } | null;
-}
 
 export interface CategoryResult {
   category: string;
@@ -112,7 +82,7 @@ export function matchCategoryFor(
 
   for (const cat of lot.categories as CategoryDef[]) {
     if (cat.match({ main: ticket.main, bonus: ticket.bonus, extra }, { main: win.main, bonus: win.bonus, extra: winExtra })) {
-      // For 12 of 24 "0 of 12" is also a jackpot: matchCount stays 0.
+      // For Top 12 "0 of 12" is also a jackpot: matchCount stays 0.
       return { category: cat.id, matchCount, bonusHit };
     }
   }
@@ -274,29 +244,4 @@ export function allocatePrizesFor(
     reserveToJackpotNano,
     minTopupNano: minTopup,
   };
-}
-
-/**
- * Prize allocation for a 7 of 36 +1 draw (compatible wrapper).
- * collectedNano — total sales; jackpotCarryInNano — rollover from previous draws;
- * reserveBalanceNano — reserve balance before the draw; reserveTargetNano — reserve target.
- */
-export function allocatePrizes(
-  tickets: TicketLike[],
-  winMain: number[],
-  winBonus: number,
-  collectedNano: bigint,
-  jackpotCarryInNano: bigint = 0n,
-  reserveBalanceNano: bigint = 0n,
-  reserveTargetNano: bigint = RESERVE_TARGET_NANO,
-): PrizeAllocation {
-  return allocatePrizesFor(
-    '7x36',
-    tickets.map((t) => ({ main: t.main, bonus: t.bonus, extra: [] })),
-    { main: winMain, bonus: winBonus, extra: [] },
-    collectedNano,
-    jackpotCarryInNano,
-    reserveBalanceNano,
-    reserveTargetNano,
-  );
 }

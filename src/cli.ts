@@ -5,10 +5,10 @@
  *   node dist/cli.js --seed <64 hex>                         # seed from the command line
  *   node dist/cli.js --round <N> [--chain quicknet]         # seed from drand
  *   node dist/cli.js --round latest [--chain quicknet]       # latest drand round
- *   flags: --trace (show hash steps), --json, --game <7x36|20x20|5x49|12x12>
+ *   flags: --json, --game <4x20|8x20p1|5x36|top12>
  */
 
-import { generateDraw, generateDrawLottery, verifyDraw, ALGORITHM_ID } from './draw.js';
+import { generateDrawLottery, ALGORITHM_ID } from './draw.js';
 import { getLottery, normalizeLotteryId } from './lotteries.js';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
@@ -77,25 +77,12 @@ async function main() {
     seed = beacon.randomness;
   }
 
-  const game = args.game ? normalizeLotteryId(String(args.game)) : null;
-
-  if (game && game !== '7x36') {
-    const lot = getLottery(game);
-    const result = generateDrawLottery(seed, lot.draw);
-    if (args.json) {
-      console.log(JSON.stringify({ ...(beacon ? { drand: beacon } : {}), draw: result }, null, 2));
-      return;
-    }
-    console.log(`algorithm: ${ALGORITHM_ID}`);
-    console.log(`seed:      ${result.seed}`);
-    console.log(`numbers:   ${result.main.join(' ')}${result.bonus ? `  +  bonus ${result.bonus}` : ''}${result.extra.length ? `  |  extra ${result.extra.join(' ')}` : ''}`);
-    return;
-  }
-
-  const result = generateDraw(seed, undefined, Boolean(args.trace));
+  const game = normalizeLotteryId(args.game ? String(args.game) : '4x20');
+  const lot = getLottery(game);
+  const result = generateDrawLottery(seed, lot.draw);
 
   if (args.json) {
-    console.log(JSON.stringify({ ...(beacon ? { drand: beacon } : {}), draw: result }, null, 2));
+    console.log(JSON.stringify({ ...(beacon ? { drand: beacon } : {}), game: lot.id, draw: result }, null, 2));
     return;
   }
 
@@ -103,21 +90,11 @@ async function main() {
     console.log(`drand: network=${(args.chain as string) ?? 'quicknet'} round=${beacon.round}`);
     console.log(`randomness: ${beacon.randomness}`);
     console.log(`signature:  ${beacon.signature.slice(0, 32)}…`);
-  } else {
-    console.log(`seed: ${result.seed}`);
   }
-  console.log(`algorithm:  ${ALGORITHM_ID}`);
-  console.log(`\nWinning combination:  ${result.main.join(' ')}  +  bonus ${result.bonus}`);
-
-  if (result.trace) {
-    console.log('\nSteps (main field):');
-    for (const t of result.trace.main) console.log(`  SHA256("${t.message}") = ${t.digest.slice(0, 16)}…`);
-    console.log('Steps (bonus):');
-    for (const t of result.trace.bonus) console.log(`  SHA256("${t.message}") = ${t.digest.slice(0, 16)}…`);
-  }
-
-  const check = verifyDraw(result.seed, result.main, result.bonus);
-  console.log(`\nSelf-check verifyDraw: ${check.ok ? 'OK ✓' : 'MISMATCH ✗'}`);
+  console.log(`algorithm: ${ALGORITHM_ID}`);
+  console.log(`game:      ${lot.id}`);
+  console.log(`seed:      ${result.seed}`);
+  console.log(`numbers:   ${result.main.join(' ')}${result.bonus ? `  +  bonus ${result.bonus}` : ''}${result.extra.length ? `  |  extra ${result.extra.join(' ')}` : ''}`);
 }
 
 main().catch((e) => {

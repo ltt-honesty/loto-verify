@@ -4,7 +4,7 @@
  * The canonical list is a text format, one line per ticket, strictly by seq_no:
  *   <publicId>:<m1>,<m2>,...,<m7>:<bonus>
  *   with a second field (4 of 20): <publicId>:<main>:<extra>:<bonus>
- *   261126-1800-7x36-1:3,11,14,22,29,31,36:2
+ *   261126-1800-4x20-1:3,11,14,22:2,5,9,18:0
  * Lines are joined with '\n', no trailing newline, UTF-8 encoding.
  * The list hash = SHA256(canonical text) in hex — published when sales close.
  */

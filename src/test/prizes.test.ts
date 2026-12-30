@@ -1,143 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  matchCategory,
-  matchCategoryFor,
-  allocatePrizes,
-  allocatePrizesFor,
-  PRIZE_SHARES,
-  PRIZE_FUND_SHARE,
-  JACKPOT_MIN_NANO,
-} from '../index.js';
-import { LOTTERIES } from '../index.js';
+import { matchCategoryFor, allocatePrizesFor, PRIZE_FUND_SHARE } from '../prizes.js';
+import { LOTTERIES, getLottery } from '../lotteries.js';
 
-const WIN_MAIN = [1, 2, 3, 4, 5, 6, 7];
-const WIN_BONUS = 2;
+const G = (n: number) => BigInt(Math.round(n * 1_000_000_000));
 
-test('match categories', () => {
-  const t = (main: number[], bonus: number) => matchCategory({ main, bonus }, WIN_MAIN, WIN_BONUS)?.category ?? null;
-  assert.equal(t([1, 2, 3, 4, 5, 6, 7], 2), 'jp');
-  assert.equal(t([1, 2, 3, 4, 5, 6, 7], 1), '7');
-  assert.equal(t([1, 2, 3, 4, 5, 6, 36], 2), '6p1');
-  assert.equal(t([1, 2, 3, 4, 5, 6, 36], 1), '6');
-  assert.equal(t([1, 2, 3, 4, 5, 35, 36], 2), '5p1');
-  assert.equal(t([1, 2, 3, 4, 5, 35, 36], 1), '5');
-  assert.equal(t([1, 2, 3, 4, 34, 35, 36], 2), '4p1');
-  assert.equal(t([1, 2, 3, 4, 34, 35, 36], 1), '4');
-  assert.equal(t([1, 2, 3, 33, 34, 35, 36], 2), '3p1');
-  assert.equal(t([1, 2, 3, 33, 34, 35, 36], 1), null); // 3 without the bonus — no prize
-  assert.equal(t([1, 2, 32, 33, 34, 35, 36], 2), null); // 2 of 36 — no prize, even with the bonus
-  assert.equal(t([1, 2, 32, 33, 34, 35, 36], 1), null);
-  assert.equal(t([1, 31, 32, 33, 34, 35, 36], 2), null);
-});
-
-test('equal split, payouts are multiples of 0.01 Gram, remainder rolls over', () => {
-  const tickets = [
-    { main: [1, 2, 3, 4, 5, 35, 36], bonus: 1 }, // '5'
-    { main: [1, 2, 3, 4, 5, 35, 36], bonus: 1 }, // '5'
-    { main: [1, 2, 3, 4, 5, 35, 36], bonus: 1 }, // '5'
-  ];
-  const collected = 100_000_000_000n; // 100 Gram of sales
-  const alloc = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected);
-  const cat5 = alloc.results.find((r) => r.category === '5')!;
-  const jp = alloc.results.find((r) => r.category === 'jp')!;
-  const pool = (collected * 20_000n) / 1_000_000n; // 2% = 2 Gram = 2_000_000_000 nano
-  assert.equal(cat5.winnersCount, 3);
-  // before rounding: 666_666_666.66… -> payout is a multiple of 0.01 Gram = 0.66 Gram < 1 Gram ticket price
-  // top up from the jackpot to 1 Gram: 0.34 Gram per ticket, 1.02 Gram total
-  const topupPer = 1_000_000_000n - 660_000_000n;
-  assert.equal(cat5.topupNano, topupPer * 3n);
-  assert.equal(cat5.perWinnerNano, 1_000_000_000n);
-  assert.equal(cat5.poolNano, pool + topupPer * 3n);
-  assert.equal(cat5.rolloverNano, 20_000_000n); // rounding dust -> rollover
-  assert.equal(alloc.minTopupNano, topupPer * 3n);
-  // the jackpot is not won: its pool is reduced by the top-up
-  assert.equal(jp.poolNano, (collected * 400_000n) / 1_000_000n - topupPer * 3n);
-  assert.equal(alloc.winners.size, 3);
-  // audit: allocated before rounding is 3_019_999_998 nano
-  assert.equal(alloc.totalAllocatedNano, (666_666_666n + topupPer) * 3n);
-});
-
-test('minimum-win top-up is capped by the jackpot pool', () => {
-  const tickets = [{ main: [1, 2, 3, 4, 5, 6, 7], bonus: 1 }]; // '7', 1 Gram of sales
-  const collected = 1_000_000_000n;
-  const alloc = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected);
-  const cat7 = alloc.results.find((r) => r.category === '7')!;
-  const jp = alloc.results.find((r) => r.category === 'jp')!;
-  // category pool 20% = 0.2 Gram, 0.8 Gram short of the ticket price,
-  // but the jackpot pool holds only 40% = 0.4 Gram
-  assert.equal(cat7.topupNano, 400_000_000n);
-  assert.equal(cat7.perWinnerNano, 600_000_000n);
-  assert.equal(jp.poolNano, 0n);
-  assert.equal(alloc.minTopupNano, 400_000_000n);
-  assert.equal(alloc.totalPaidNano, 600_000_000n);
-});
-
-test('categories without winners roll over in full', () => {
-  const tickets = [{ main: [10, 11, 12, 13, 14, 15, 16], bonus: 4 }]; // no hits
-  const collected = 1_000_000_000n;
-  const alloc = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected);
-  assert.equal(alloc.totalPaidNano, 0n);
-  // rollover = prize fund 80% of sales (10% — service, 10% — reserve)
-  assert.equal(alloc.totalRolloverNano, (collected * 800_000n) / 1_000_000n);
-});
-
-test('the jackpot gets carry-in and is split when there is a winner', () => {
-  const tickets = [{ main: [1, 2, 3, 4, 5, 6, 7], bonus: 2 }]; // jackpot!
-  const collected = 1_000_000_000n;
-  const carryIn = 500_000_000n;
-  const alloc = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected, carryIn);
-  const jp = alloc.results.find((r) => r.category === 'jp')!;
-  // jackpot pool = 40% of sales (400_000_000n) + carry-in; the reserve is empty, its 10% went to the reserve
-  assert.equal(jp.poolNano, 400_000_000n + carryIn);
-  assert.equal(alloc.reserveInNano, 100_000_000n);
-  assert.equal(jp.rolloverNano, 0n);
-  assert.equal(alloc.winners.get(0)?.amountNano, jp.poolNano);
-});
-
-test('reserve: 10% accumulates up to the target, a full reserve adds 10% to the jackpot', () => {
-  const tickets = [{ main: [10, 11, 12, 13, 14, 15, 16], bonus: 4 }]; // no win
-  const collected = 100_000_000_000n; // 100 Gram
-  const share = (collected * 100_000n) / 1_000_000n; // 10% = 10 Gram
-  // The reserve is empty: all 10% go to the reserve, only 40% to the jackpot
-  const a = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected, 0n, 0n);
-  assert.equal(a.reserveInNano, share);
-  assert.equal(a.reserveToJackpotNano, 0n);
-  assert.equal(a.totalRolloverNano, (collected * 800_000n) / 1_000_000n);
-  // The reserve is full: the 10% has nowhere to go — it goes to the jackpot pool
-  const b = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected, 0n, JACKPOT_MIN_NANO);
-  assert.equal(b.reserveInNano, 0n);
-  assert.equal(b.reserveToJackpotNano, share);
-  // The jackpot was not won -> 80% of shares + 10% of the full reserve roll over
-  assert.equal(b.totalRolloverNano, (collected * 900_000n) / 1_000_000n);
-  // Less room in the reserve than 10%: top up only to the target
-  const almostFull = JACKPOT_MIN_NANO - share / 2n;
-  const c = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, collected, 0n, almostFull);
-  assert.equal(c.reserveInNano, share / 2n);
-  assert.equal(c.reserveToJackpotNano, share - share / 2n);
-});
-
-test('shares sum to 80%, the fund remainder rolls over, one ticket — one prize', () => {
-  const total = Object.values(PRIZE_SHARES).reduce((a, b) => a + b, 0);
-  assert.ok(Math.abs(total - PRIZE_FUND_SHARE) < 1e-9, `shares sum: ${total}`);
-  assert.ok(Math.abs(total - 0.8) < 1e-9, `shares sum: ${total}`);
-  const tickets = [{ main: [1, 2, 3, 4, 5, 6, 7], bonus: 1 }];
-  const alloc = allocatePrizes(tickets, WIN_MAIN, WIN_BONUS, 1_000_000_000n);
-  assert.equal(alloc.winners.size, 1);
-  assert.equal(alloc.winners.get(0)?.category, '7');
-});
-
-test('category shares of every lottery sum to 80%', () => {
-  for (const lot of LOTTERIES) {
-    const total = lot.categories.reduce((a, c) => a + c.share, 0);
-    assert.ok(Math.abs(total - 0.8) < 1e-9, `${lot.id}: ${total}`);
-  }
-});
-
-test('4 of 20: categories 4x4, 3x4/4x3, 3x3, 3x2/2x3, 2x2', () => {
+test('4Х20: категории 4×4, 3×4/4×3, 3×3, 3×2/2×3, 2×2, 2×1/1×2', () => {
   const win = { main: [1, 2, 3, 4], bonus: 0, extra: [11, 12, 13, 14] };
   const cat = (main: number[], extra: number[]) =>
-    matchCategoryFor('20x20', { main, bonus: 0, extra }, win)?.category ?? null;
+    matchCategoryFor('4x20', { main, bonus: 0, extra }, win)?.category ?? null;
   assert.equal(cat([1, 2, 3, 4], [11, 12, 13, 14]), 'jp');
   assert.equal(cat([1, 2, 3, 20], [11, 12, 13, 14]), '3x4');
   assert.equal(cat([1, 2, 3, 4], [11, 12, 13, 20]), '3x4');
@@ -150,63 +21,162 @@ test('4 of 20: categories 4x4, 3x4/4x3, 3x3, 3x2/2x3, 2x2', () => {
   assert.equal(cat([1, 19, 18, 17], [11, 19, 18, 20]), null);
 });
 
-test('12 of 24: categories 12/0, 11, 10, 9, 8', () => {
+test('8 из 20 + 1: категории 8+1, 8, 7+1, 7, 6+1, 6, 5+1, 5, 4+1, 4', () => {
+  const win = { main: [1, 2, 3, 4, 5, 6, 7, 8], bonus: 2, extra: [] };
+  const cat = (main: number[], bonus: number) =>
+    matchCategoryFor('8x20p1', { main, bonus, extra: [] }, win)?.category ?? null;
+  const filler = (k: number) => Array.from({ length: 8 - k }, (_, i) => 20 - i);
+  const t = (k: number, bonus: number) => cat([...Array.from({ length: k }, (_, i) => i + 1), ...filler(k)], bonus);
+  assert.equal(t(8, 2), 'jp');
+  assert.equal(t(8, 1), '8');
+  assert.equal(t(7, 2), '7p1');
+  assert.equal(t(7, 1), '7');
+  assert.equal(t(6, 2), '6p1');
+  assert.equal(t(6, 1), '6');
+  assert.equal(t(5, 2), '5p1');
+  assert.equal(t(5, 1), '5');
+  assert.equal(t(4, 2), '4p1');
+  assert.equal(t(4, 1), '4');
+  assert.equal(t(3, 2), null);
+  assert.equal(t(3, 1), null);
+});
+
+test('5 из 36: категории 5, 4, 3, 2', () => {
+  const win = { main: [1, 2, 3, 4, 5], bonus: 0, extra: [] };
+  const cat = (main: number[]) =>
+    matchCategoryFor('5x36', { main, bonus: 0, extra: [] }, win)?.category ?? null;
+  assert.equal(cat([1, 2, 3, 4, 5]), 'jp');
+  assert.equal(cat([1, 2, 3, 4, 36]), '4');
+  assert.equal(cat([1, 2, 3, 35, 36]), '3');
+  assert.equal(cat([1, 2, 34, 35, 36]), '2');
+  assert.equal(cat([1, 33, 34, 35, 36]), null);
+});
+
+test('Топ 12: категории 12/0, 11/1, 10/2, 9/3, 8/4', () => {
   const win = { main: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bonus: 0, extra: [] };
   const cat = (main: number[]) =>
-    matchCategoryFor('12x12', { main, bonus: 0, extra: [] }, win)?.category ?? null;
-  assert.equal(cat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), 'jp');
-  assert.equal(cat([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]), 'jp');
-  assert.equal(cat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]), '11');
-  assert.equal(cat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14]), '10');
-  assert.equal(cat([1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 14, 15]), '9');
-  assert.equal(cat([1, 2, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16]), '8');
-  assert.equal(cat([1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16, 17]), null);
+    matchCategoryFor('top12', { main, bonus: 0, extra: [] }, win)?.category ?? null;
+  const pick = (k: number) => [
+    ...Array.from({ length: k }, (_, i) => i + 1),
+    ...Array.from({ length: 12 - k }, (_, i) => 13 + i),
+  ];
+  assert.equal(cat(pick(12)), 'jp');
+  assert.equal(cat(pick(0)), 'jp');
+  assert.equal(cat(pick(11)), '11');
+  assert.equal(cat(pick(1)), '11');
+  assert.equal(cat(pick(10)), '10');
+  assert.equal(cat(pick(2)), '10');
+  assert.equal(cat(pick(9)), '9');
+  assert.equal(cat(pick(3)), '9');
+  assert.equal(cat(pick(8)), '8');
+  assert.equal(cat(pick(4)), '8');
+  assert.equal(cat(pick(7)), null);
+  assert.equal(cat(pick(5)), null);
 });
 
-test('12 of 24: jackpot and pools are computed from sales', () => {
+test('сумма долей категорий каждой лотереи = 80%', () => {
+  for (const lot of LOTTERIES) {
+    const total = lot.categories.reduce((a, c) => a + c.share, 0);
+    assert.ok(Math.abs(total - 0.8) < 1e-9, `${lot.id}: ${total}`);
+    assert.ok(Math.abs(total - PRIZE_FUND_SHARE) < 1e-9, `${lot.id}: ${total}`);
+  }
+});
+
+test('5 из 36: джекпот получает carry-in и делится при победителе', () => {
+  const win = { main: [1, 2, 3, 4, 5], bonus: 0, extra: [] };
+  const tickets = [{ main: [1, 2, 3, 4, 5], bonus: 0, extra: [] }];
+  const collected = G(1000); // 2000 билетов по 0.5 Gram
+  const carryIn = G(500);
+  const alloc = allocatePrizesFor('5x36', tickets, win, collected, carryIn);
+  const jp = alloc.results.find((r) => r.category === 'jp')!;
+  // пул джекпота = 20% сборов + carry-in; резерв пуст, его 10% ушли в резерв
+  assert.equal(jp.poolNano, G(200) + carryIn);
+  assert.equal(alloc.reserveInNano, G(100));
+  assert.equal(jp.rolloverNano, 0n);
+  assert.equal(alloc.winners.get(0)?.amountNano, G(700));
+});
+
+test('минимальный выигрыш = цена билета: докид из пула джекпота', () => {
+  const win = { main: [1, 2, 3, 4, 5, 6, 7, 8], bonus: 1, extra: [] };
+  const ticket = { main: [1, 2, 3, 4, 17, 18, 19, 20], bonus: 2, extra: [] }; // категория 4
+  const lot = getLottery('8x20p1');
+  // сборы 8 Gram: пул категории «4» = 20% = 1.6 Gram, на 2 билета по 0.8 < цены 1 Gram
+  const collected = G(8);
+  const alloc = allocatePrizesFor('8x20p1', [ticket, ticket], win, collected);
+  const cat4 = alloc.results.find((r) => r.category === '4')!;
+  const jp = alloc.results.find((r) => r.category === 'jp')!;
+  assert.equal(cat4.winnersCount, 2);
+  assert.equal(cat4.topupNano, G(0.4)); // по 0.2 Gram на билет
+  assert.equal(cat4.perWinnerNano, lot.ticketPriceNano);
+  assert.equal(alloc.minTopupNano, G(0.4));
+  assert.equal(jp.poolNano, (collected * 200_000n) / 1_000_000n - G(0.4));
+});
+
+test('докид до минимального выигрыша ограничен пулом джекпота', () => {
+  const win = { main: [1, 2, 3, 4, 5, 6, 7, 8], bonus: 1, extra: [] };
+  const ticket = { main: [1, 2, 3, 4, 17, 18, 19, 20], bonus: 2, extra: [] }; // категория 4
+  // сборы 10 Gram: пул категории «4» = 2 Gram на 5 билетов, нужно 5 Gram до минимума
+  // в пуле джекпота только 20% = 2 Gram — его и отдаём
+  const tickets = Array.from({ length: 5 }, () => ticket);
+  const collected = G(10);
+  const alloc = allocatePrizesFor('8x20p1', tickets, win, collected);
+  const cat4 = alloc.results.find((r) => r.category === '4')!;
+  const jp = alloc.results.find((r) => r.category === 'jp')!;
+  assert.equal(cat4.topupNano, G(2));
+  assert.equal(cat4.perWinnerNano, G(0.8));
+  assert.equal(jp.poolNano, 0n);
+  assert.equal(alloc.minTopupNano, G(2));
+  assert.equal(alloc.totalPaidNano, G(4));
+});
+
+test('неразыгранные категории уходят в ролловер целиком', () => {
+  const win = { main: [1, 2, 3, 4, 5], bonus: 0, extra: [] };
+  const tickets = [{ main: [10, 11, 12, 13, 14], bonus: 0, extra: [] }];
+  const collected = G(100);
+  const alloc = allocatePrizesFor('5x36', tickets, win, collected);
+  assert.equal(alloc.totalPaidNano, 0n);
+  // ролловер = призовой фонд 80% сборов (10% — сервис, 10% — резерв)
+  assert.equal(alloc.totalRolloverNano, G(80));
+});
+
+test('резерв: 10% копятся до цели, полный резерв добавляет 10% в джекпот', () => {
+  const win = { main: [1, 2, 3, 4, 5], bonus: 0, extra: [] };
+  const tickets = [{ main: [10, 11, 12, 13, 14], bonus: 0, extra: [] }]; // без выигрыша
+  const collected = G(100);
+  const share = G(10); // 10%
+  const lot = getLottery('5x36');
+  // Резерв пуст: все 10% уходят в резерв
+  const a = allocatePrizesFor('5x36', tickets, win, collected, 0n, 0n);
+  assert.equal(a.reserveInNano, share);
+  assert.equal(a.reserveToJackpotNano, 0n);
+  assert.equal(a.totalRolloverNano, G(80));
+  // Резерв полон: 10% идут в пул джекпота
+  const b = allocatePrizesFor('5x36', tickets, win, collected, 0n, lot.reserveTargetNano);
+  assert.equal(b.reserveInNano, 0n);
+  assert.equal(b.reserveToJackpotNano, share);
+  assert.equal(b.totalRolloverNano, G(90));
+  // В резерве осталось место меньше 10%: добираем только до цели
+  const almostFull = lot.reserveTargetNano - share / 2n;
+  const c = allocatePrizesFor('5x36', tickets, win, collected, 0n, almostFull);
+  assert.equal(c.reserveInNano, share / 2n);
+  assert.equal(c.reserveToJackpotNano, share - share / 2n);
+});
+
+test('Топ 12: пулы считаются от сборов, джекпот — 12 или 0', () => {
   const win = { main: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bonus: 0, extra: [] };
+  const zero = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+  const eleven = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13];
   const tickets = [
-    { main: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bonus: 0, extra: [] },
-    { main: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13], bonus: 0, extra: [] },
+    { main: zero, bonus: 0, extra: [] },
+    { main: eleven, bonus: 0, extra: [] },
   ];
-  const collected = 1000_000_000_000n; // 1000 Gram
-  const alloc = allocatePrizesFor('12x12', tickets, win, collected, 0n, 0n);
+  const collected = G(1000); // 4000 билетов по 0.25 Gram
+  const alloc = allocatePrizesFor('top12', tickets, win, collected, 0n, 0n);
   const jp = alloc.results.find((r) => r.category === 'jp')!;
   const c11 = alloc.results.find((r) => r.category === '11')!;
-  assert.equal(jp.poolNano, 400_000_000_000n);
-  assert.equal(c11.poolNano, 200_000_000_000n);
+  assert.equal(jp.poolNano, G(200));
+  assert.equal(c11.poolNano, G(50));
   assert.equal(alloc.winners.get(0)?.category, 'jp');
   assert.equal(alloc.winners.get(1)?.category, '11');
-  assert.equal(alloc.reserveInNano, 100_000_000_000n);
-});
-
-test('5 of 49 +1: categories 5+bonus, 5, 4+bonus, 4, 3+bonus, 3', () => {
-  const win = { main: [1, 2, 3, 4, 5], bonus: 2, extra: [] };
-  const cat = (main: number[], bonus: number) =>
-    matchCategoryFor('5x49', { main, bonus, extra: [] }, win)?.category ?? null;
-  assert.equal(cat([1, 2, 3, 4, 5], 2), 'jp');
-  assert.equal(cat([1, 2, 3, 4, 5], 1), '5');
-  assert.equal(cat([1, 2, 3, 4, 49], 2), '4p1');
-  assert.equal(cat([1, 2, 3, 4, 49], 1), '4');
-  assert.equal(cat([1, 2, 3, 48, 49], 2), '3p1');
-  assert.equal(cat([1, 2, 3, 48, 49], 1), '3');
-  assert.equal(cat([1, 2, 47, 48, 49], 2), null);
-  assert.equal(cat([1, 2, 47, 48, 49], 1), null);
-});
-
-test('4 of 20: jackpot and pools are computed from sales', () => {
-  const win = { main: [1, 2, 3, 4], bonus: 0, extra: [11, 12, 13, 14] };
-  const tickets = [
-    { main: [1, 2, 3, 4], bonus: 0, extra: [11, 12, 13, 14] },
-    { main: [1, 2, 3, 20], bonus: 0, extra: [11, 12, 13, 14] },
-  ];
-  const collected = 1000_000_000_000n; // 1000 Gram
-  const alloc = allocatePrizesFor('20x20', tickets, win, collected, 0n, 0n);
-  const jp = alloc.results.find((r) => r.category === 'jp')!;
-  const c3x4 = alloc.results.find((r) => r.category === '3x4')!;
-  assert.equal(jp.poolNano, 400_000_000_000n);
-  assert.equal(c3x4.poolNano, 200_000_000_000n);
-  assert.equal(alloc.winners.get(0)?.category, 'jp');
-  assert.equal(alloc.winners.get(1)?.category, '3x4');
-  assert.equal(alloc.reserveInNano, 100_000_000_000n);
+  assert.equal(alloc.reserveInNano, G(100));
 });

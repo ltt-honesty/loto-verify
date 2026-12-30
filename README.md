@@ -60,7 +60,7 @@ Draw any combination from a drand round yourself:
 ```bash
 node dist/cli.js --round 35213343 --chain quicknet
 node dist/cli.js --seed cf2ca6ec3e4c1103855c7aeac6f19de2e805b96da4793a1ab35de3651cbdd362
-node dist/cli.js --round 35213343 --chain quicknet --game 12x12   # other lotteries
+node dist/cli.js --round 35213343 --chain quicknet --game top12   # other lotteries
 ```
 
 ## Algorithm `sha256-seed-counter-v1`
