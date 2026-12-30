@@ -64,7 +64,7 @@ export const DRAND_CHAINS: Record<string, { chainHash: string | null; periodSec:
 };
 
 export const FALLBACK_RULE =
-  'If the drand round is unavailable for 1 hour after expected_time, round + 1200 (quicknet) / round + 120 (default) is used.';
+  'The drand round is fixed when sales close and is never replaced. If the drand network is temporarily unavailable to the server, the draw waits until this round becomes available.';
 
 export function buildManifest(params: {
   code: string;
