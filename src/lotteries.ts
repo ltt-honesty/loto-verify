@@ -152,7 +152,7 @@ export const LOTTERIES: LotteryDef[] = [
     rulesKey: 'loto_4x20_rules',
     priceLabel: '1',
     ticketPriceNano: 1n * GRAM,
-    goalNano: 1000n * GRAM,
+    goalNano: 100n * GRAM, // 100 tickets at 1 Gram
     jackpotMinNano: 5_000n * GRAM,
     reserveTargetNano: 5_000n * GRAM,
     manifestGame: '4x20+4x20',
@@ -167,7 +167,7 @@ export const LOTTERIES: LotteryDef[] = [
     rulesKey: 'loto_8x20p1_rules',
     priceLabel: '1',
     ticketPriceNano: 1n * GRAM,
-    goalNano: 1000n * GRAM,
+    goalNano: 100n * GRAM, // 100 tickets at 1 Gram
     jackpotMinNano: 5_000n * GRAM,
     reserveTargetNano: 5_000n * GRAM,
     manifestGame: '8x20+1x4',
@@ -182,7 +182,7 @@ export const LOTTERIES: LotteryDef[] = [
     rulesKey: 'loto_5x36_rules',
     priceLabel: '0.5',
     ticketPriceNano: 500_000_000n,
-    goalNano: 1000n * GRAM,
+    goalNano: 100n * GRAM, // 200 tickets at 0.5 Gram
     jackpotMinNano: 5_000n * GRAM,
     reserveTargetNano: 5_000n * GRAM,
     manifestGame: '5x36',
@@ -197,7 +197,7 @@ export const LOTTERIES: LotteryDef[] = [
     rulesKey: 'loto_top12_rules',
     priceLabel: '0.25',
     ticketPriceNano: 250_000_000n,
-    goalNano: 1250n * GRAM, // 5000 tickets at 0.25 Gram
+    goalNano: 125n * GRAM, // 500 tickets at 0.25 Gram
     jackpotMinNano: 1_000n * GRAM,
     reserveTargetNano: 1_000n * GRAM,
     manifestGame: '12x24',
