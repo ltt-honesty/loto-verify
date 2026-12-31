@@ -100,33 +100,33 @@ test('минимальный выигрыш = цена билета: докид 
   const win = { main: [1, 2, 3, 4, 5, 6, 7, 8], bonus: 1, extra: [] };
   const ticket = { main: [1, 2, 3, 4, 17, 18, 19, 20], bonus: 2, extra: [] }; // категория 4
   const lot = getLottery('8x20p1');
-  // сборы 8 Gram: пул категории «4» = 20% = 1.6 Gram, на 2 билета по 0.8 < цены 1 Gram
+  // сборы 8 Gram: пул категории «4» = 21% = 1.68 Gram, на 2 билета по 0.84 < цены 1 Gram
   const collected = G(8);
   const alloc = allocatePrizesFor('8x20p1', [ticket, ticket], win, collected);
   const cat4 = alloc.results.find((r) => r.category === '4')!;
   const jp = alloc.results.find((r) => r.category === 'jp')!;
   assert.equal(cat4.winnersCount, 2);
-  assert.equal(cat4.topupNano, G(0.4)); // по 0.2 Gram на билет
+  assert.equal(cat4.topupNano, G(0.32)); // по 0.16 Gram на билет
   assert.equal(cat4.perWinnerNano, lot.ticketPriceNano);
-  assert.equal(alloc.minTopupNano, G(0.4));
-  assert.equal(jp.poolNano, (collected * 200_000n) / 1_000_000n - G(0.4));
+  assert.equal(alloc.minTopupNano, G(0.32));
+  assert.equal(jp.poolNano, (collected * 180_000n) / 1_000_000n - G(0.32));
 });
 
 test('докид до минимального выигрыша ограничен пулом джекпота', () => {
   const win = { main: [1, 2, 3, 4, 5, 6, 7, 8], bonus: 1, extra: [] };
   const ticket = { main: [1, 2, 3, 4, 17, 18, 19, 20], bonus: 2, extra: [] }; // категория 4
-  // сборы 10 Gram: пул категории «4» = 2 Gram на 5 билетов, нужно 5 Gram до минимума
-  // в пуле джекпота только 20% = 2 Gram — его и отдаём
+  // сборы 10 Gram: пул категории «4» = 2.1 Gram на 5 билетов, нужно 5 Gram до минимума
+  // в пуле джекпота только 18% = 1.8 Gram — его и отдаём
   const tickets = Array.from({ length: 5 }, () => ticket);
   const collected = G(10);
   const alloc = allocatePrizesFor('8x20p1', tickets, win, collected);
   const cat4 = alloc.results.find((r) => r.category === '4')!;
   const jp = alloc.results.find((r) => r.category === 'jp')!;
-  assert.equal(cat4.topupNano, G(2));
-  assert.equal(cat4.perWinnerNano, G(0.8));
+  assert.equal(cat4.topupNano, G(1.8));
+  assert.equal(cat4.perWinnerNano, G(0.78));
   assert.equal(jp.poolNano, 0n);
-  assert.equal(alloc.minTopupNano, G(2));
-  assert.equal(alloc.totalPaidNano, G(4));
+  assert.equal(alloc.minTopupNano, G(1.8));
+  assert.equal(alloc.totalPaidNano, G(3.9));
 });
 
 test('неразыгранные категории уходят в ролловер целиком', () => {

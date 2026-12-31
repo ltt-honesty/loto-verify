@@ -81,7 +81,7 @@ function hits(picked: number[], win: number[]): number {
 }
 
 const CATS_4X20: CategoryDef[] = [
-  { id: 'jp', share: 0.25, labelKey: 'cat_4x20_jp', match: (t, w) => hits(t.main, w.main) === 4 && hits(t.extra, w.extra) === 4 },
+  { id: 'jp', share: 0.20, labelKey: 'cat_4x20_jp', match: (t, w) => hits(t.main, w.main) === 4 && hits(t.extra, w.extra) === 4 },
   { id: '3x4', share: 0.10, labelKey: 'cat_4x20_3x4', match: (t, w) => {
     const a = hits(t.main, w.main);
     const e = hits(t.extra, w.extra);
@@ -93,8 +93,8 @@ const CATS_4X20: CategoryDef[] = [
     const e = hits(t.extra, w.extra);
     return (a === 3 && e === 2) || (a === 2 && e === 3);
   } },
-  { id: '2x2', share: 0.15, labelKey: 'cat_4x20_2x2', match: (t, w) => hits(t.main, w.main) === 2 && hits(t.extra, w.extra) === 2 },
-  { id: '2x1', share: 0.05, labelKey: 'cat_4x20_2x1', match: (t, w) => {
+  { id: '2x2', share: 0.10, labelKey: 'cat_4x20_2x2', match: (t, w) => hits(t.main, w.main) === 2 && hits(t.extra, w.extra) === 2 },
+  { id: '2x1', share: 0.15, labelKey: 'cat_4x20_2x1', match: (t, w) => {
     const a = hits(t.main, w.main);
     const e = hits(t.extra, w.extra);
     return (a === 2 && e === 1) || (a === 1 && e === 2);
@@ -102,7 +102,7 @@ const CATS_4X20: CategoryDef[] = [
 ];
 
 const CATS_8X20P1: CategoryDef[] = [
-  { id: 'jp', share: 0.20, labelKey: 'cat_8x20p1_jp', match: (t, w) => hits(t.main, w.main) === 8 && t.bonus === w.bonus },
+  { id: 'jp', share: 0.18, labelKey: 'cat_8x20p1_jp', match: (t, w) => hits(t.main, w.main) === 8 && t.bonus === w.bonus },
   { id: '8', share: 0.05, labelKey: 'cat_8x20p1_8', match: (t, w) => hits(t.main, w.main) === 8 && t.bonus !== w.bonus },
   { id: '7p1', share: 0.04, labelKey: 'cat_8x20p1_7p1', match: (t, w) => hits(t.main, w.main) === 7 && t.bonus === w.bonus },
   { id: '7', share: 0.04, labelKey: 'cat_8x20p1_7', match: (t, w) => hits(t.main, w.main) === 7 && t.bonus !== w.bonus },
@@ -110,8 +110,8 @@ const CATS_8X20P1: CategoryDef[] = [
   { id: '6', share: 0.05, labelKey: 'cat_8x20p1_6', match: (t, w) => hits(t.main, w.main) === 6 && t.bonus !== w.bonus },
   { id: '5p1', share: 0.04, labelKey: 'cat_8x20p1_5p1', match: (t, w) => hits(t.main, w.main) === 5 && t.bonus === w.bonus },
   { id: '5', share: 0.08, labelKey: 'cat_8x20p1_5', match: (t, w) => hits(t.main, w.main) === 5 && t.bonus !== w.bonus },
-  { id: '4p1', share: 0.06, labelKey: 'cat_8x20p1_4p1', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus === w.bonus },
-  { id: '4', share: 0.20, labelKey: 'cat_8x20p1_4', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus !== w.bonus },
+  { id: '4p1', share: 0.07, labelKey: 'cat_8x20p1_4p1', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus === w.bonus },
+  { id: '4', share: 0.21, labelKey: 'cat_8x20p1_4', match: (t, w) => hits(t.main, w.main) === 4 && t.bonus !== w.bonus },
 ];
 
 const CATS_5X36: CategoryDef[] = [
